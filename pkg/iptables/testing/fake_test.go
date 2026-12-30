@@ -352,3 +352,48 @@ func TestFakeIPTables(t *testing.T) {
 		t.Fatalf("bad post-restore-all dump. expected:\n%s\n\ngot:\n%s\n", expected, buf.Bytes())
 	}
 }
+
+// TestFakeRestoreBuiltinTarget checks that Restore accepts rules whose jump
+// target is a builtin target rather than a chain, such as TCPMSS in the mangle
+// table.
+func TestFakeRestoreBuiltinTarget(t *testing.T) {
+	fake := NewFake()
+
+	rules := dedent.Dedent(strings.Trim(`
+		*mangle
+		:KUBE-MSS-CLAMP - [0:0]
+		-A KUBE-MSS-CLAMP -p tcp --tcp-flags SYN,RST SYN -m comment --comment "clamp TCP MSS" -j TCPMSS --clamp-mss-to-pmtu
+		COMMIT
+		`, "\n"))
+	err := fake.Restore(t.Context(), []byte(rules))
+	if err != nil {
+		t.Fatalf("unexpected error from Restore with a builtin target: %v", err)
+	}
+
+	buf := bytes.NewBuffer(nil)
+	err = fake.SaveInto(t.Context(), iptables.TableMangle, buf)
+	if err != nil {
+		t.Fatalf("unexpected error from SaveInto: %v", err)
+	}
+	expected := dedent.Dedent(strings.Trim(`
+		*mangle
+		:KUBE-MSS-CLAMP - [0:0]
+		-A KUBE-MSS-CLAMP -p tcp --tcp-flags SYN,RST SYN -m comment --comment "clamp TCP MSS" -j TCPMSS --clamp-mss-to-pmtu
+		COMMIT
+		`, "\n"))
+	if buf.String() != expected {
+		t.Fatalf("bad post-restore dump. expected:\n%s\n\ngot:\n%s\n", expected, buf.Bytes())
+	}
+
+	// A jump to a chain that is neither builtin nor declared must still fail.
+	rules = dedent.Dedent(strings.Trim(`
+		*mangle
+		:KUBE-MSS-CLAMP - [0:0]
+		-A KUBE-MSS-CLAMP -j KUBE-NOT-A-CHAIN
+		COMMIT
+		`, "\n"))
+	err = fake.Restore(t.Context(), []byte(rules))
+	if err == nil || !strings.Contains(err.Error(), "non-existent chain") {
+		t.Fatalf("Expected 'non-existent chain' error from Restore, got %v", err)
+	}
+}

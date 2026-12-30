@@ -216,7 +216,7 @@ func (f *FakeIPTables) SaveInto(_ context.Context, table iptables.Table, buffer 
 }
 
 // This is not a complete list but it's enough to pass the unit tests
-var builtinTargets = set.New("ACCEPT", "DROP", "RETURN", "REJECT", "DNAT", "SNAT", "MASQUERADE", "MARK")
+var builtinTargets = set.New("ACCEPT", "DROP", "RETURN", "REJECT", "DNAT", "SNAT", "MASQUERADE", "MARK", "TCPMSS")
 
 func (f *FakeIPTables) restoreTable(ctx context.Context, newDump *IPTablesDump, newTable *Table) error {
 	oldTable, err := f.Dump.GetTable(newTable.Name)
